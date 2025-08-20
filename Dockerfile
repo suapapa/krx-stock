@@ -23,7 +23,7 @@ RUN addgroup -g 1001 -S appgroup && \
 WORKDIR /app
 
 COPY --from=builder /app/main .
-COPY --from=builder /app/.env .
+COPY --from=builder /app/config .
 
 RUN chown appuser:appgroup /app/main
 

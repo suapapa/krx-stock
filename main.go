@@ -12,7 +12,7 @@ import (
 
 func main() {
 	// .env 파일 로드
-	if err := godotenv.Load(); err != nil {
+	if err := godotenv.Load("config/.env"); err != nil {
 		log.Printf("Warning: .env file not found: %v", err)
 	}
 
