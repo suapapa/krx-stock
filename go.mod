@@ -1,8 +1,11 @@
-module github.com/suapapa/krx-stock-info
+module github.com/suapapa/krx-stock
 
 go 1.25.0
 
-require github.com/gin-gonic/gin v1.10.1
+require (
+	github.com/gin-gonic/gin v1.10.1
+	github.com/joho/godotenv v1.5.1
+)
 
 require (
 	github.com/bytedance/sonic v1.11.6 // indirect

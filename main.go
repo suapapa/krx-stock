@@ -6,10 +6,16 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	krx "github.com/suapapa/krx-stock-info/pkg/data_go_kr/get_krx_listed_info_service"
+	"github.com/joho/godotenv"
+	krx "github.com/suapapa/krx-stock/pkg/data_go_kr/get_krx_listed_info_service"
 )
 
 func main() {
+	// .env 파일 로드
+	if err := godotenv.Load(); err != nil {
+		log.Printf("Warning: .env file not found: %v", err)
+	}
+
 	apiKey := os.Getenv("DATA_GO_KR_API_KEY")
 	if apiKey == "" {
 		log.Fatal("DATA_GO_KR_API_KEY environment variable is required")
@@ -19,6 +25,9 @@ func main() {
 
 	r := gin.Default()
 
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "ok"})
+	})
 	r.GET("/search", func(c *gin.Context) {
 		key := c.Query("key")
 		if key == "" {

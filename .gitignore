@@ -1,3 +1,4 @@
 .gitignore
+.env*
 run.sh
-krx-stock-info
+krx-stock
