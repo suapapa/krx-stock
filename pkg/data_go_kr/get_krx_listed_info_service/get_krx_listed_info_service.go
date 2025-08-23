@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -12,9 +13,19 @@ const (
 	URL = "https://apis.data.go.kr/1160100/service/GetKrxListedInfoService/getItemInfo"
 )
 
+// CacheItem represents a cached item with expiration time
+type CacheItem struct {
+	Items     []*Item
+	ExpireAt  time.Time
+	ItemCount int
+}
+
+// Service struct with cache support
 type Service struct {
 	apiKey string
 	client *http.Client
+	cache  map[string]*CacheItem
+	mutex  sync.RWMutex
 }
 
 // NewService creates a new Service with the given API key.
@@ -47,9 +58,92 @@ func NewService(apiKey string) *Service {
 	svc := &Service{
 		apiKey: apiKey,
 		client: client,
+		cache:  make(map[string]*CacheItem),
 	}
 
+	// Start cache cleanup goroutine
+	go svc.cleanupCache()
+
 	return svc
+}
+
+// cleanupCache periodically removes expired cache entries
+func (s *Service) cleanupCache() {
+	ticker := time.NewTicker(1 * time.Hour)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		s.mutex.Lock()
+		now := time.Now()
+		for key, item := range s.cache {
+			if now.After(item.ExpireAt) {
+				delete(s.cache, key)
+			}
+		}
+		s.mutex.Unlock()
+	}
+}
+
+// getCacheKey generates a cache key from param and key
+func (s *Service) getCacheKey(param, key string) string {
+	return fmt.Sprintf("%s:%s", param, key)
+}
+
+// getFromCache retrieves items from cache if available and not expired
+func (s *Service) getFromCache(cacheKey string) ([]*Item, bool) {
+	s.mutex.RLock()
+	defer s.mutex.RUnlock()
+
+	item, exists := s.cache[cacheKey]
+	if !exists {
+		return nil, false
+	}
+
+	if time.Now().After(item.ExpireAt) {
+		// Cache expired, remove it
+		s.mutex.RUnlock()
+		s.mutex.Lock()
+		delete(s.cache, cacheKey)
+		s.mutex.Unlock()
+		s.mutex.RLock()
+		return nil, false
+	}
+
+	return item.Items, true
+}
+
+// setCache stores items in cache with expiration time
+func (s *Service) setCache(cacheKey string, items []*Item) {
+	// Limit cache to 1000 items
+	if len(items) > 1000 {
+		items = items[:1000]
+	}
+
+	cacheItem := &CacheItem{
+		Items:     items,
+		ExpireAt:  time.Now().Add(12 * time.Hour),
+		ItemCount: len(items),
+	}
+
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	// If cache is getting too large, remove oldest entries
+	if len(s.cache) > 100 {
+		oldestKey := ""
+		var oldestTime time.Time
+		for key, item := range s.cache {
+			if oldestKey == "" || item.ExpireAt.Before(oldestTime) {
+				oldestKey = key
+				oldestTime = item.ExpireAt
+			}
+		}
+		if oldestKey != "" {
+			delete(s.cache, oldestKey)
+		}
+	}
+
+	s.cache[cacheKey] = cacheItem
 }
 
 func (s *Service) LikeBaseDate(key string) ([]*Item, error) {
@@ -89,6 +183,14 @@ func (s *Service) LikeCompanyName(key string) ([]*Item, error) {
 }
 
 func (s *Service) patchItems(param, key string) ([]*Item, error) {
+	// Generate cache key
+	cacheKey := s.getCacheKey(param, key)
+
+	// Try to get from cache first
+	if cachedItems, found := s.getFromCache(cacheKey); found {
+		return cachedItems, nil
+	}
+
 	var pageNo int
 	var req *http.Request
 	var resp *http.Response
@@ -135,6 +237,9 @@ loadNextPage:
 
 	// remove old items which have same IsinCd
 	totItems = removeOldItems(totItems)
+
+	// Store in cache before returning
+	s.setCache(cacheKey, totItems)
 
 	return totItems, nil
 }
