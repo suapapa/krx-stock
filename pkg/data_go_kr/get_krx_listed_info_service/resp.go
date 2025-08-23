@@ -50,13 +50,18 @@ func (r *Resp) CheckError() error {
 	return nil
 }
 
+var (
+	ErrItemsIsNil   = fmt.Errorf("items is nil")
+	ErrItemsIsEmpty = fmt.Errorf("items is empty")
+)
+
 func (r *Resp) GetItems() ([]*Item, error) {
 	if r.Response.Body == nil || r.Response.Body.Items == nil {
-		return nil, fmt.Errorf("items is nil")
+		return nil, ErrItemsIsNil
 	}
 
 	if len(r.Response.Body.Items.Item) == 0 {
-		return nil, fmt.Errorf("items is empty")
+		return nil, ErrItemsIsEmpty
 	}
 
 	// // TBU: 페이지 처리 필요
